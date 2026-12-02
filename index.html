@@ -278,12 +278,12 @@
 
   <main id="top" class="flex-1">
     <!-- Carrossel principal -->
-    <section class="relative w-full h-[324px] sm:h-[405px] md:h-[460px] overflow-hidden bg-surface border-b border-neutral-800/80">
+    <section class="relative w-full aspect-[1600/560] min-h-[125px] max-h-[460px] overflow-hidden bg-surface border-b border-neutral-800/80">
       <div id="hero-slides-container" class="relative w-full h-full"></div>
 
       <div
         id="hero-dots"
-        class="absolute bottom-4 right-4 sm:right-8 z-20 flex items-center gap-2"
+        class="absolute bottom-2.5 sm:bottom-4 right-3 sm:right-8 z-20 flex items-center gap-1.5 sm:gap-2"
       ></div>
     </section>
 
@@ -2032,8 +2032,8 @@
             <img
               src="${escapeHtml(s.image)}"
               alt="${escapeHtml(s.title)}"
-              class="w-full h-full object-cover"
-              onerror="this.src='https://placehold.co/1400x500/121510/FFFFFF?text=ADR.MODAS'"
+              class="w-full h-full object-cover object-center"
+              onerror="this.src='https://placehold.co/1600x560/121510/FFFFFF?text=ADR.MODAS'"
             />
           </div>
         `;

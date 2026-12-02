@@ -2230,20 +2230,20 @@
               </div>
             </div>
 
-            <div class="px-3 sm:px-4 pb-3 sm:pb-4 pt-1 flex items-center gap-1.5">
+            <div class="px-2.5 sm:px-4 pb-2.5 sm:pb-4 pt-1 flex items-center justify-between gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onclick="event.stopPropagation(); quickAddToCart('${escapeHtml(prod.id)}')"
-                class="btn-add-no-zoom flex-1 py-2 px-2.5 rounded-xl bg-surfaceAlt hover:bg-neutral-700 border border-neutral-700 text-[11px] font-bold text-white cursor-pointer"
+                class="btn-add-no-zoom px-2 py-1 sm:py-2 sm:px-2.5 rounded-md sm:rounded-xl bg-surfaceAlt hover:bg-neutral-700 border border-neutral-700 text-[9px] sm:text-[11px] leading-tight font-bold text-white cursor-pointer shrink-0"
               >
                 + Sacola
               </button>
               <button
                 type="button"
                 onclick="event.stopPropagation(); buyNowToCheckout('${escapeHtml(prod.id)}')"
-                class="btn-add-no-zoom py-2 px-2.5 rounded-xl bg-volt text-base text-[11px] font-extrabold hover:brightness-105 cursor-pointer"
+                class="btn-add-no-zoom px-2 py-1 sm:py-2 sm:px-3 rounded-md sm:rounded-xl bg-volt text-base text-[9px] sm:text-[11px] leading-tight font-extrabold uppercase tracking-tight sm:tracking-normal hover:brightness-105 cursor-pointer shrink-0"
               >
-                Comprar
+                COMPRAR AGORA
               </button>
             </div>
           </article>
@@ -3563,6 +3563,7 @@
       localStorage.setItem(STORAGE_KEYS.storeName, storeName);
       localStorage.setItem(STORAGE_KEYS.storeLogo, storeLogo);
       applyStoreIdentity();
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
       showToast('Nome e logo da loja salvos!');
     }
 
@@ -3624,6 +3625,7 @@
       localStorage.setItem(STORAGE_KEYS.offerBanner, offerBannerText);
       localStorage.setItem(STORAGE_KEYS.offerBannerColor, offerBannerColor);
       applyOfferBanner();
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
       showToast('Announcement Bar atualizada!');
     }
 
@@ -3737,6 +3739,7 @@
       renderCategoryControls();
       renderProducts();
       renderHeroCarousel();
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
     }
 
     function resetCatalogToDefault() {
@@ -4002,6 +4005,7 @@
       storePixHolder = holder;
       localStorage.setItem(STORAGE_KEYS.storePixKey, storePixKey);
       localStorage.setItem(STORAGE_KEYS.storePixHolder, storePixHolder);
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
       showToast('Chave PIX oficial da loja salva!');
     }
 
@@ -4014,6 +4018,7 @@
       }
       storeWhatsapp = raw;
       localStorage.setItem(STORAGE_KEYS.storeWhatsapp, storeWhatsapp);
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
       showToast('WhatsApp oficial da loja salvo!');
     }
 
@@ -4038,6 +4043,7 @@
       document.getElementById('shipping-rate-price').value = '';
       renderAdminShippingRatesList();
       recalculateShippingFromCurrentInputs();
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
       showToast('Tarifa de frete salva!');
     }
 
@@ -4046,6 +4052,7 @@
       localStorage.setItem(STORAGE_KEYS.shippingRates, JSON.stringify(shippingRates));
       renderAdminShippingRatesList();
       recalculateShippingFromCurrentInputs();
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
     }
 
     function handleSaveKmShippingConfig(event) {
@@ -4071,10 +4078,12 @@
           localStorage.setItem(STORAGE_KEYS.kmShippingConfig, JSON.stringify(kmShippingConfig));
           recalculateShippingFromCurrentInputs();
           updateKmDistanceForCurrentAddress();
+          if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
         });
       } else {
         recalculateShippingFromCurrentInputs();
         updateKmDistanceForCurrentAddress();
+        if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
       }
       showToast('CEP da loja e tabela de frete por KM salvos!');
     }
@@ -4115,11 +4124,22 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'adr-modas-default';
-    const rawFirebaseConfig = typeof __firebase_config !== 'undefined' && __firebase_config ? __firebase_config : '';
+    const firebaseConfig = {
+      apiKey: "AIzaSyBz5_ZjPINHoeIHzr-e9Oa7W_IeJUTfftY",
+      authDomain: "adrmodas.firebaseapp.com",
+      projectId: "adrmodas",
+      storageBucket: "adrmodas.firebasestorage.app",
+      messagingSenderId: "508855631602",
+      appId: "1:508855631602:web:9e86a008753b1d0e775a6b",
+      measurementId: "G-09GGE88VBY"
+    };
+
+    const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'adrmodas';
+    const rawFirebaseConfig = typeof __firebase_config !== 'undefined' && __firebase_config ? __firebase_config : firebaseConfig;
     const initialAuthToken = typeof __initial_auth_token !== 'undefined' && __initial_auth_token ? __initial_auth_token : '';
 
     let db = null;
@@ -4134,12 +4154,12 @@
     };
 
     function parseFirebaseConfig(raw) {
-      if (!raw) return null;
+      if (!raw) return firebaseConfig;
       if (typeof raw === 'object') return raw;
       try {
         return JSON.parse(raw);
       } catch (err) {
-        return null;
+        return firebaseConfig;
       }
     }
 
@@ -4294,6 +4314,11 @@
 
       try {
         const app = initializeApp(config);
+        try {
+          getAnalytics(app);
+        } catch (analyticsErr) {
+          // Analytics pode ser ignorado em ambientes sem suporte a cookies/measurement
+        }
         auth = getAuth(app);
         db = getFirestore(app);
 

@@ -1255,11 +1255,33 @@
 
         <!-- Aba 3: Tema, Fretes, PIX e WhatsApp -->
         <div id="admin-tab-shipping" class="hidden space-y-4">
-          <div class="p-4 rounded-xl bg-base border border-neutral-800 space-y-2">
-            <h3 class="font-display font-bold text-sm text-white">Sincronizacao em Tempo Real (Firebase)</h3>
+          <div class="p-4 rounded-xl bg-base border border-neutral-800 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-display font-bold text-sm text-white">Sincronizacao em Tempo Real (Firebase Firestore)</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onclick="if(typeof window.testFirebaseRoundTrip==='function'){window.testFirebaseRoundTrip();}"
+                  class="px-3 py-1.5 rounded-xl bg-surfaceAlt hover:bg-neutral-700 border border-volt/50 text-volt text-[11px] font-extrabold uppercase cursor-pointer"
+                >
+                  Testar Gravacao e Leitura
+                </button>
+                <button
+                  type="button"
+                  onclick="if(typeof window.forcePushAllDataToFirebase==='function'){window.forcePushAllDataToFirebase();}"
+                  class="px-3 py-1.5 rounded-xl bg-volt text-base text-[11px] font-extrabold uppercase cursor-pointer"
+                >
+                  Enviar Tudo para os Celulares
+                </button>
+              </div>
+            </div>
+            <p class="text-xs text-neutral-400">
+              Status da nuvem: <span id="admin-sync-status-text" class="font-semibold text-volt">Conectando...</span>
+            </p>
             <p class="text-xs text-neutral-400">
               ID da sessao conectada: <span id="admin-sync-user-id" class="font-mono text-volt">Conectando...</span>
             </p>
+            <p id="admin-sync-diagnostic-text" class="text-[11px] text-amber-300 bg-surface border border-amber-500/30 rounded-xl p-2.5 hidden"></p>
           </div>
 
           <div class="p-4 rounded-xl bg-base border border-neutral-800 space-y-3">
@@ -1271,7 +1293,7 @@
               <button
                 type="button"
                 id="admin-theme-btn-neon"
-                onclick="applyTheme('neon')"
+                onclick="applyTheme('neon', true)"
                 class="py-2.5 px-3 rounded-xl text-xs font-extrabold border border-[#39FF14] bg-[#39FF14] text-[#0A0C09] flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span class="w-2.5 h-2.5 rounded-full bg-[#0A0C09] inline-block"></span>
@@ -1280,7 +1302,7 @@
               <button
                 type="button"
                 id="admin-theme-btn-gold"
-                onclick="applyTheme('gold')"
+                onclick="applyTheme('gold', true)"
                 class="py-2.5 px-3 rounded-xl text-xs font-extrabold border border-neutral-700 bg-surface text-neutral-300 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span class="w-2.5 h-2.5 rounded-full bg-[#FFD700] inline-block"></span>
@@ -1371,7 +1393,7 @@
                   <button
                     type="button"
                     id="admin-banner-color-neon"
-                    onclick="selectOfferBannerColor('neon')"
+                    onclick="selectOfferBannerColor('neon', true)"
                     class="py-2 px-3 rounded-xl text-xs font-extrabold border border-[#39FF14] bg-[#39FF14] text-[#0A0C09] flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span class="w-2.5 h-2.5 rounded-full bg-[#0A0C09] inline-block"></span>
@@ -1380,7 +1402,7 @@
                   <button
                     type="button"
                     id="admin-banner-color-gold"
-                    onclick="selectOfferBannerColor('gold')"
+                    onclick="selectOfferBannerColor('gold', true)"
                     class="py-2 px-3 rounded-xl text-xs font-extrabold border border-neutral-700 bg-surface text-neutral-300 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span class="w-2.5 h-2.5 rounded-full bg-[#FFD700] inline-block"></span>
@@ -1645,7 +1667,9 @@
 
     window.firebaseSyncState = {
       enabled: false,
-      userId: ''
+      userId: '',
+      status: 'Conectando...',
+      diagnostic: ''
     };
 
     function safeLoadJSON(key, fallback) {
@@ -1711,7 +1735,7 @@
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
         box.classList.add('hidden');
-      }, 3000);
+      }, 3200);
     }
 
     let currentTheme = localStorage.getItem(STORAGE_KEYS.theme) || 'neon';
@@ -1737,7 +1761,7 @@
     let customAdminPassword = localStorage.getItem(STORAGE_KEYS.adminPassword) || '';
 
     if (!Array.isArray(categories) || !categories.length) categories = [...DEFAULT_CATEGORIES];
-    if (!Array.isArray(products) || !products.length) products = [...DEFAULT_PRODUCTS];
+    if (!Array.isArray(products)) products = [...DEFAULT_PRODUCTS];
     if (!Array.isArray(slides) || !slides.length) slides = [...DEFAULT_SLIDES];
     if (!Array.isArray(cart)) cart = [];
     if (!Array.isArray(shippingRates)) shippingRates = [];
@@ -1793,9 +1817,26 @@
 
     function renderAdminStoreIdBox() {
       const box = document.getElementById('admin-sync-user-id');
-      if (!box) return;
-      const uid = window.firebaseSyncState?.userId || 'Conectando...';
-      box.textContent = uid;
+      const statusEl = document.getElementById('admin-sync-status-text');
+      const diagEl = document.getElementById('admin-sync-diagnostic-text');
+      if (box) {
+        box.textContent = window.firebaseSyncState?.userId || 'Modo publico / conectando...';
+      }
+      if (statusEl) {
+        statusEl.textContent = window.firebaseSyncState?.status || 'Conectando...';
+        statusEl.className = window.firebaseSyncState?.enabled
+          ? 'font-semibold text-volt'
+          : 'font-semibold text-amber-400';
+      }
+      if (diagEl) {
+        const diag = String(window.firebaseSyncState?.diagnostic || '').trim();
+        if (diag) {
+          diagEl.textContent = diag;
+          diagEl.classList.remove('hidden');
+        } else {
+          diagEl.classList.add('hidden');
+        }
+      }
     }
 
     function renderNewProductColorTable() {
@@ -1921,7 +1962,7 @@
             syncNewProductPhotosUI();
             showToast('Foto da roupa adicionada!');
           },
-          { maxSide: 1800, quality: 0.9, keepOriginalIfSmall: true }
+          { maxSide: 900, quality: 0.74, keepOriginalIfSmall: false }
         );
       });
       event.target.value = '';
@@ -1950,7 +1991,7 @@
       syncNewProductPhotosUI();
     }
 
-    function applyTheme(theme) {
+    function applyTheme(theme, shouldSync = false) {
       currentTheme = theme === 'gold' ? 'gold' : 'neon';
       document.documentElement.setAttribute('data-theme', currentTheme);
       safeSetItem(STORAGE_KEYS.theme, currentTheme);
@@ -1965,6 +2006,11 @@
           neonBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border border-[#39FF14] bg-[#39FF14] text-[#0A0C09] flex items-center justify-center gap-2 cursor-pointer';
           goldBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border border-neutral-700 bg-surface text-neutral-300 flex items-center justify-center gap-2 cursor-pointer';
         }
+      }
+
+      if (shouldSync && typeof window.syncStoreStateNow === 'function') {
+        window.syncStoreStateNow(true);
+        showToast(`Tema ${currentTheme === 'gold' ? 'Ouro Brilhante' : 'Verde Neon'} salvo na nuvem!`);
       }
     }
 
@@ -1993,8 +2039,8 @@
     }
 
     function readImageFileCompressed(file, callback, options = {}) {
-      const maxSide = options.maxSide || 1600;
-      const quality = options.quality || 0.88;
+      const maxSide = options.maxSide || 1000;
+      const quality = options.quality || 0.75;
       const keepOriginalIfSmall = options.keepOriginalIfSmall !== false;
       const reader = new FileReader();
       reader.onload = () => {
@@ -2005,9 +2051,9 @@
         }
         const img = new Image();
         img.onload = () => {
-          const origW = img.width || 1200;
+          const origW = img.width || 1000;
           const origH = img.height || 800;
-          if (keepOriginalIfSmall && origW <= maxSide && origH <= maxSide && rawUrl.length < 1800000) {
+          if (keepOriginalIfSmall && origW <= maxSide && origH <= maxSide && rawUrl.length < 320000) {
             callback(rawUrl);
             return;
           }
@@ -2030,7 +2076,11 @@
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
             ctx.drawImage(img, 0, 0, w, h);
-            callback(canvas.toDataURL('image/jpeg', quality));
+            let out = canvas.toDataURL('image/jpeg', quality);
+            if (out.length > 350000) {
+              out = canvas.toDataURL('image/jpeg', 0.6);
+            }
+            callback(out);
           } catch (e) {
             callback(rawUrl);
           }
@@ -2192,7 +2242,7 @@
       readImageFileCompressed(file, (dataUrl) => {
         document.getElementById('quick-edit-prod-image').value = dataUrl;
         document.getElementById('quick-edit-preview-img').src = dataUrl;
-      });
+      }, { maxSide: 900, quality: 0.74, keepOriginalIfSmall: false });
     }
 
     function renderProducts() {
@@ -2383,10 +2433,11 @@
       safeSetItem(STORAGE_KEYS.adminPassword, customAdminPassword);
       if (newPassInput) newPassInput.value = '';
       if (confirmPassInput) confirmPassInput.value = '';
-      showToast('Senha do administrador atualizada com sucesso!');
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
+      showToast('Senha do administrador atualizada e sincronizada!');
     }
 
-    function compressDataUrlForQuota(dataUrl, maxSide = 1400, quality = 0.78) {
+    function compressDataUrlForQuota(dataUrl, maxSide = 900, quality = 0.72) {
       return new Promise((resolve) => {
         if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
           resolve(dataUrl);
@@ -2394,8 +2445,8 @@
         }
         const img = new Image();
         img.onload = () => {
-          let w = img.width || 1200;
-          let h = img.height || 700;
+          let w = img.width || 900;
+          let h = img.height || 600;
           if (w > maxSide || h > maxSide) {
             if (w >= h) {
               h = Math.max(1, Math.round((h * maxSide) / w));
@@ -2413,7 +2464,11 @@
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
             ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', quality));
+            let out = canvas.toDataURL('image/jpeg', quality);
+            if (out.length > 320000) {
+              out = canvas.toDataURL('image/jpeg', 0.58);
+            }
+            resolve(out);
           } catch (err) {
             resolve(dataUrl);
           }
@@ -2430,7 +2485,7 @@
         readImageFileCompressed(file, (dataUrl) => {
           quickEditState.extraImages.push(dataUrl);
           renderQuickEditExtraThumbs();
-        });
+        }, { maxSide: 900, quality: 0.74, keepOriginalIfSmall: false });
       });
     }
 
@@ -2465,7 +2520,7 @@
         quickEditState.pendingVariantImage = dataUrl;
         const label = document.getElementById('new-variant-file-label');
         if (label) label.textContent = 'Foto selecionada ✓';
-      });
+      }, { maxSide: 900, quality: 0.74, keepOriginalIfSmall: false });
     }
 
     function addQuickEditColorVariant() {
@@ -2566,18 +2621,22 @@
         colors: finalVariants.map(v => v.name),
         offerText,
         offerColor: quickEditState.offerColor,
-        price
+        price,
+        updatedAt: Date.now()
       };
 
       selectedCardColorByProduct[productId] = finalVariants[0].name;
 
       saveCatalogData();
+      if (typeof window.syncSingleProductToCloud === 'function') {
+        window.syncSingleProductToCloud(products[idx]);
+      }
       if (!document.getElementById('admin-panel-modal')?.classList.contains('hidden')) {
         renderFocusedProductEditor();
         renderAdminProductsList();
       }
       closeQuickEditProductModal();
-      showToast('Peca atualizada com fotos, cores e oferta!');
+      showToast('Peca atualizada e enviada para o Firebase!');
     }
 
     function openProductModal(productId) {
@@ -3593,8 +3652,8 @@
         const urlInput = document.getElementById('admin-store-logo-url-input');
         if (urlInput) urlInput.value = dataUrl;
         applyStoreIdentity();
-        showToast('Logo carregada do aparelho!');
-      });
+        showToast('Logo carregada do aparelho! Clique em "Salvar Nome e Logo" para enviar.');
+      }, { maxSide: 420, quality: 0.8, keepOriginalIfSmall: false });
     }
 
     function clearAdminStoreLogoImage() {
@@ -3614,11 +3673,11 @@
       }
       storeName = nameVal;
       storeLogo = logoVal;
-      localStorage.setItem(STORAGE_KEYS.storeName, storeName);
-      localStorage.setItem(STORAGE_KEYS.storeLogo, storeLogo);
+      safeSetItem(STORAGE_KEYS.storeName, storeName);
+      safeSetItem(STORAGE_KEYS.storeLogo, storeLogo);
       applyStoreIdentity();
-      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
-      showToast('Nome e logo da loja salvos!');
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
+      showToast('Nome e logo da loja salvos e enviados!');
     }
 
     function applyOfferBanner() {
@@ -3660,11 +3719,14 @@
       }
     }
 
-    function selectOfferBannerColor(color) {
+    function selectOfferBannerColor(color, shouldSync = false) {
       offerBannerColor = color === 'gold' ? 'gold' : 'neon';
-      localStorage.setItem(STORAGE_KEYS.offerBannerColor, offerBannerColor);
+      safeSetItem(STORAGE_KEYS.offerBannerColor, offerBannerColor);
       updateOfferBannerColorButtons();
       applyOfferBanner();
+      if (shouldSync && typeof window.syncStoreStateNow === 'function') {
+        window.syncStoreStateNow(true);
+      }
     }
 
     function handleSaveOfferBanner(event) {
@@ -3676,11 +3738,11 @@
         return;
       }
       offerBannerText = nextText;
-      localStorage.setItem(STORAGE_KEYS.offerBanner, offerBannerText);
-      localStorage.setItem(STORAGE_KEYS.offerBannerColor, offerBannerColor);
+      safeSetItem(STORAGE_KEYS.offerBanner, offerBannerText);
+      safeSetItem(STORAGE_KEYS.offerBannerColor, offerBannerColor);
       applyOfferBanner();
-      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
-      showToast('Announcement Bar atualizada!');
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
+      showToast('Announcement Bar atualizada e enviada!');
     }
 
     function openAdminPanel() {
@@ -3726,7 +3788,7 @@
       const pixHolderInput = document.getElementById('admin-store-pix-holder-input');
       if (pixHolderInput) pixHolderInput.value = storePixHolder;
 
-      applyTheme(currentTheme);
+      applyTheme(currentTheme, false);
       switchAdminTab('catalog');
       document.getElementById('admin-panel-modal').classList.remove('hidden');
     }
@@ -3758,7 +3820,7 @@
         Promise.all(
           slides.map(async (s) => {
             if (s && typeof s.image === 'string' && s.image.startsWith('data:image/')) {
-              const optimized = await compressDataUrlForQuota(s.image, 1440, 0.82);
+              const optimized = await compressDataUrlForQuota(s.image, 960, 0.72);
               return { ...s, image: optimized };
             }
             return s;
@@ -3770,20 +3832,18 @@
             while (trimmed.length > 1 && !safeSetItem(STORAGE_KEYS.slides, JSON.stringify(trimmed))) {
               trimmed.shift();
             }
-            showToast('Limite de armazenamento do navegador atingido: slide exibido na sessao, remova slides antigos para fixar.');
-          } else {
-            showToast('Imagem otimizada automaticamente para caber no armazenamento!');
           }
           renderCategoryControls();
           renderProducts();
           renderHeroCarousel();
+          if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
         });
       }
 
       renderCategoryControls();
       renderProducts();
       renderHeroCarousel();
-      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
     }
 
     function resetCatalogToDefault() {
@@ -3792,8 +3852,11 @@
       slides = [...DEFAULT_SLIDES];
       activeCategory = 'all';
       saveCatalogData();
+      if (typeof window.syncAllProductsToCloud === 'function') {
+        window.syncAllProductsToCloud();
+      }
       openAdminPanel();
-      showToast('Catalogo restaurado para o padrao!');
+      showToast('Catalogo restaurado e sincronizado!');
     }
 
     function renderAdminCategories() {
@@ -3820,7 +3883,7 @@
         populateAdminCategorySelects();
       }
       input.value = '';
-      showToast('Categoria adicionada!');
+      showToast('Categoria adicionada e sincronizada!');
     }
 
     function deleteCategory(id) {
@@ -3870,7 +3933,7 @@
         image: photos[idx] || mainImage
       }));
 
-      products.unshift({
+      const newProductObj = {
         id: `prod-${Date.now()}`,
         name,
         category,
@@ -3880,8 +3943,11 @@
         sizes: sizes.length ? sizes : ['Unico'],
         image: mainImage,
         extraImages: photos.slice(1),
-        description
-      });
+        description,
+        updatedAt: Date.now()
+      };
+
+      products.unshift(newProductObj);
 
       e.target.reset();
       newProductBuilderState = {
@@ -3891,9 +3957,12 @@
       syncNewProductPhotosUI();
       renderNewProductColorTable();
       saveCatalogData();
+      if (typeof window.syncSingleProductToCloud === 'function') {
+        window.syncSingleProductToCloud(newProductObj);
+      }
       renderFocusedProductEditor();
       renderAdminProductsList();
-      showToast('Peca salva no catalogo com fotos e cores!');
+      showToast('Peca salva e enviada para o Firebase!');
     }
 
     function renderFocusedProductEditor() {
@@ -3939,13 +4008,17 @@
         price,
         image,
         colors: colors.length ? colors : ['Padrao'],
-        sizes: sizes.length ? sizes : ['Unico']
+        sizes: sizes.length ? sizes : ['Unico'],
+        updatedAt: Date.now()
       };
 
       saveCatalogData();
+      if (typeof window.syncSingleProductToCloud === 'function') {
+        window.syncSingleProductToCloud(products[idx]);
+      }
       renderFocusedProductEditor();
       renderAdminProductsList();
-      showToast('Peca atualizada!');
+      showToast('Peca atualizada e enviada!');
     }
 
     function renderAdminProductsList() {
@@ -3970,9 +4043,12 @@
     function deleteProduct(id) {
       products = products.filter(p => p.id !== id);
       saveCatalogData();
+      if (typeof window.deleteSingleProductFromCloud === 'function') {
+        window.deleteSingleProductFromCloud(id);
+      }
       renderFocusedProductEditor();
       renderAdminProductsList();
-      showToast('Peca removida.');
+      showToast('Peca removida e sincronizada.');
     }
 
     function handleNewSlideDevicePhoto(event) {
@@ -3983,9 +4059,9 @@
         (dataUrl) => {
           const imgInput = document.getElementById('new-slide-image');
           if (imgInput) imgInput.value = dataUrl;
-          showToast('Imagem do slide carregada em alta qualidade!');
+          showToast('Imagem do slide carregada!');
         },
-        { maxSide: 2200, quality: 0.95, keepOriginalIfSmall: true }
+        { maxSide: 1080, quality: 0.74, keepOriginalIfSmall: false }
       );
     }
 
@@ -4008,7 +4084,7 @@
       saveCatalogData();
       startHeroAutoplay();
       renderAdminSlidesList();
-      showToast('Slide adicionado!');
+      showToast('Slide adicionado e sincronizado!');
     }
 
     function renderAdminSlidesList() {
@@ -4047,10 +4123,10 @@
       const holder = String(document.getElementById('admin-store-pix-holder-input')?.value || '').trim();
       storePixKey = key;
       storePixHolder = holder;
-      localStorage.setItem(STORAGE_KEYS.storePixKey, storePixKey);
-      localStorage.setItem(STORAGE_KEYS.storePixHolder, storePixHolder);
-      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
-      showToast('Chave PIX oficial da loja salva!');
+      safeSetItem(STORAGE_KEYS.storePixKey, storePixKey);
+      safeSetItem(STORAGE_KEYS.storePixHolder, storePixHolder);
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
+      showToast('Chave PIX oficial da loja salva e sincronizada!');
     }
 
     function handleSaveStoreWhatsapp(event) {
@@ -4061,9 +4137,9 @@
         return;
       }
       storeWhatsapp = raw;
-      localStorage.setItem(STORAGE_KEYS.storeWhatsapp, storeWhatsapp);
-      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
-      showToast('WhatsApp oficial da loja salvo!');
+      safeSetItem(STORAGE_KEYS.storeWhatsapp, storeWhatsapp);
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
+      showToast('WhatsApp oficial da loja salvo e sincronizado!');
     }
 
     function handleSaveShippingRate(event) {
@@ -4082,21 +4158,21 @@
         shippingRates.push({ id: `rate-${Date.now()}`, region, neighborhood, price });
       }
 
-      localStorage.setItem(STORAGE_KEYS.shippingRates, JSON.stringify(shippingRates));
+      safeSetItem(STORAGE_KEYS.shippingRates, JSON.stringify(shippingRates));
       document.getElementById('shipping-rate-neighborhood').value = '';
       document.getElementById('shipping-rate-price').value = '';
       renderAdminShippingRatesList();
       recalculateShippingFromCurrentInputs();
-      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
-      showToast('Tarifa de frete salva!');
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
+      showToast('Tarifa de frete salva e sincronizada!');
     }
 
     function deleteShippingRate(id) {
       shippingRates = shippingRates.filter(r => r.id !== id);
-      localStorage.setItem(STORAGE_KEYS.shippingRates, JSON.stringify(shippingRates));
+      safeSetItem(STORAGE_KEYS.shippingRates, JSON.stringify(shippingRates));
       renderAdminShippingRatesList();
       recalculateShippingFromCurrentInputs();
-      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
+      if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
     }
 
     function handleSaveKmShippingConfig(event) {
@@ -4114,22 +4190,22 @@
         baseCoords: kmShippingConfig?.baseCoords || { lat: -9.3891, lng: -40.5028 }
       };
 
-      localStorage.setItem(STORAGE_KEYS.kmShippingConfig, JSON.stringify(kmShippingConfig));
+      safeSetItem(STORAGE_KEYS.kmShippingConfig, JSON.stringify(kmShippingConfig));
       lastGeocodedAddressKey = '';
       lastGeocodedDistanceKm = null;
       if (storeCepRaw.length === 8) {
         handleStoreOriginCepInput(formattedStoreCep).then(() => {
-          localStorage.setItem(STORAGE_KEYS.kmShippingConfig, JSON.stringify(kmShippingConfig));
+          safeSetItem(STORAGE_KEYS.kmShippingConfig, JSON.stringify(kmShippingConfig));
           recalculateShippingFromCurrentInputs();
           updateKmDistanceForCurrentAddress();
-          if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
+          if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
         });
       } else {
         recalculateShippingFromCurrentInputs();
         updateKmDistanceForCurrentAddress();
-        if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow();
+        if (typeof window.syncStoreStateNow === 'function') window.syncStoreStateNow(true);
       }
-      showToast('CEP da loja e tabela de frete por KM salvos!');
+      showToast('CEP da loja e tabela de frete por KM salvos e sincronizados!');
     }
 
     function renderAdminShippingRatesList() {
@@ -4156,7 +4232,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       applyStoreIdentity();
       applyOfferBanner();
-      applyTheme(currentTheme);
+      applyTheme(currentTheme, false);
       updateCartBadges();
       renderHeroCarousel();
       startHeroAutoplay();
@@ -4169,10 +4245,21 @@
   </script>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import {
+      initializeFirestore,
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      getDocs,
+      deleteDoc,
+      collection,
+      onSnapshot,
+      waitForPendingWrites
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBz5_ZjPINHoeIHzr-e9Oa7W_IeJUTfftY",
@@ -4184,97 +4271,269 @@
       measurementId: "G-09GGE88VBY"
     };
 
-    const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'adrmodas';
-    const rawFirebaseConfig = typeof __firebase_config !== 'undefined' && __firebase_config ? __firebase_config : firebaseConfig;
-    const initialAuthToken = typeof __initial_auth_token !== 'undefined' && __initial_auth_token ? __initial_auth_token : '';
+    const rawFirebaseConfig = typeof window.__firebase_config !== 'undefined' && window.__firebase_config ? window.__firebase_config : firebaseConfig;
+    const initialAuthToken = typeof window.__initial_auth_token !== 'undefined' && window.__initial_auth_token ? window.__initial_auth_token : '';
 
     let db = null;
     let auth = null;
     let currentUser = null;
     let isApplyingRemoteSnapshot = false;
+    let hasReceivedRemoteProductsSnapshot = false;
     let publishDebounceTimer = null;
+    let unsubConfigDoc = null;
+    let unsubSlidesDoc = null;
+    let unsubProductsCol = null;
 
     function parseFirebaseConfig(raw) {
       if (!raw) return firebaseConfig;
-      if (typeof raw === 'object') return raw;
+      if (typeof raw === 'object') return { ...firebaseConfig, ...raw };
       try {
-        return JSON.parse(raw);
+        return { ...firebaseConfig, ...JSON.parse(raw) };
       } catch (err) {
         return firebaseConfig;
       }
     }
 
-    function getPublicStoreDocRef() {
-      if (!db || !currentUser) return null;
-      return doc(db, 'artifacts', appId, 'public', 'data', 'store_state', 'main');
+    function updateSyncUi(enabled, statusText, diagnosticText = '') {
+      window.firebaseSyncState.enabled = Boolean(enabled);
+      window.firebaseSyncState.status = statusText;
+      window.firebaseSyncState.diagnostic = diagnosticText;
+      renderAdminStoreIdBox();
     }
 
-    function serializeCatalogProductsForDoc(list) {
-      return (Array.isArray(list) ? list : []).map((p) => ({
-        ...p,
-        price: Number(p.price) || 0,
-        colors: Array.isArray(p.colors) ? p.colors : ['Padrao'],
-        colorVariants: Array.isArray(p.colorVariants) ? p.colorVariants : [],
-        sizes: Array.isArray(p.sizes) ? p.sizes : ['Unico'],
-        extraImages: Array.isArray(p.extraImages) ? p.extraImages : []
-      }));
+    function formatFirestoreErrorHelp(err) {
+      const code = String(err?.code || '');
+      const msg = String(err?.message || err || '');
+      if (code.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
+        return 'BLOQUEIO DE PERMISSAO NO FIREBASE: Entre no Firebase Console > projeto "adrmodas" > Firestore Database > aba "Regras" e troque para: allow read, write: if true; e clique em Publicar.';
+      }
+      if (code.includes('not-found') || msg.includes('The database (default) does not exist')) {
+        return 'BANCO NAO CRIADO NO FIREBASE: Entre no Firebase Console > projeto "adrmodas" > Firestore Database > clique em "Criar banco de dados" (Modo de teste).';
+      }
+      if (msg.includes('exceeds the maximum size')) {
+        return 'Imagem muito grande para o Firestore: tente uma foto mais leve ou cole o link.';
+      }
+      return `Erro Firebase (${code || 'conexao'}): ${msg}`;
     }
 
-    async function publishStoreStateToFirestore() {
-      if (isApplyingRemoteSnapshot) return;
-      const docRef = getPublicStoreDocRef();
-      if (!docRef) return;
+    async function shrinkImageForFirestore(dataUrl, maxSide = 740, quality = 0.66) {
+      if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+        return dataUrl;
+      }
+      if (dataUrl.length <= 220000) {
+        return dataUrl;
+      }
+      return await compressDataUrlForQuota(dataUrl, maxSide, quality);
+    }
 
+    async function sanitizeProductForFirestore(prod) {
+      const mainImg = await shrinkImageForFirestore(prod.image || '', 760, 0.68);
+      const rawVariants = Array.isArray(prod.colorVariants) ? prod.colorVariants : [];
+      const cleanVariants = [];
+      for (const v of rawVariants.slice(0, 8)) {
+        const vImg = (v.image && v.image !== prod.image)
+          ? await shrinkImageForFirestore(v.image, 660, 0.64)
+          : mainImg;
+        cleanVariants.push({
+          name: String(v.name || 'Padrao'),
+          hex: String(v.hex || '#71717A'),
+          image: vImg || mainImg
+        });
+      }
+      const rawExtras = Array.isArray(prod.extraImages) ? prod.extraImages : [];
+      const cleanExtras = [];
+      for (const ex of rawExtras.slice(0, 3)) {
+        cleanExtras.push(await shrinkImageForFirestore(ex, 620, 0.6));
+      }
+
+      return {
+        id: String(prod.id),
+        name: String(prod.name || ''),
+        category: String(prod.category || 'lancamentos'),
+        price: Number(prod.price) || 0,
+        colors: Array.isArray(prod.colors) ? prod.colors : ['Padrao'],
+        colorVariants: cleanVariants,
+        sizes: Array.isArray(prod.sizes) ? prod.sizes : ['Unico'],
+        image: mainImg,
+        extraImages: cleanExtras,
+        description: String(prod.description || ''),
+        offerText: String(prod.offerText || ''),
+        offerColor: prod.offerColor === 'gold' ? 'gold' : 'green',
+        updatedAt: Number(prod.updatedAt) || Date.now()
+      };
+    }
+
+    async function buildConfigPayloadForFirestore() {
+      const cleanLogo = await shrinkImageForFirestore(String(storeLogo || ''), 360, 0.72);
+      return {
+        theme: currentTheme,
+        categories: Array.isArray(categories) ? categories : [],
+        shippingRates: Array.isArray(shippingRates) ? shippingRates : [],
+        kmShippingConfig: kmShippingConfig || null,
+        storeWhatsapp: String(storeWhatsapp || DEFAULT_STORE_WHATSAPP),
+        storePixKey: String(storePixKey || ''),
+        storePixHolder: String(storePixHolder || ''),
+        offerBannerText: String(offerBannerText || DEFAULT_OFFER_BANNER),
+        offerBannerColor: String(offerBannerColor || DEFAULT_OFFER_BANNER_COLOR),
+        storeName: String(storeName || DEFAULT_STORE_NAME),
+        storeLogo: cleanLogo,
+        adminPassword: String(customAdminPassword || ''),
+        updatedAt: Date.now(),
+        updatedBy: currentUser?.uid || 'public-client'
+      };
+    }
+
+    async function buildSlidesPayloadForFirestore() {
+      const list = Array.isArray(slides) ? slides : [];
+      const cleanSlides = [];
+      for (const s of list.slice(0, 6)) {
+        const sImg = await shrinkImageForFirestore(String(s.image || ''), 920, 0.66);
+        cleanSlides.push({
+          id: String(s.id || `slide-${Date.now()}`),
+          title: String(s.title || ''),
+          subtitle: String(s.subtitle || ''),
+          image: sImg,
+          category: String(s.category || 'all')
+        });
+      }
+      return {
+        slides: cleanSlides,
+        updatedAt: Date.now(),
+        updatedBy: currentUser?.uid || 'public-client'
+      };
+    }
+
+    window.syncSingleProductToCloud = async function (prod) {
+      if (!db || !prod || !prod.id || isApplyingRemoteSnapshot) return;
       try {
-        const payload = {
-          theme: currentTheme,
-          categories: Array.isArray(categories) ? categories : [],
-          products: serializeCatalogProductsForDoc(products),
-          slides: Array.isArray(slides) ? slides : [],
-          shippingRates: Array.isArray(shippingRates) ? shippingRates : [],
-          kmShippingConfig: kmShippingConfig || null,
-          storeWhatsapp: String(storeWhatsapp || DEFAULT_STORE_WHATSAPP),
-          storePixKey: String(storePixKey || ''),
-          storePixHolder: String(storePixHolder || ''),
-          offerBannerText: String(offerBannerText || DEFAULT_OFFER_BANNER),
-          offerBannerColor: String(offerBannerColor || DEFAULT_OFFER_BANNER_COLOR),
-          storeName: String(storeName || DEFAULT_STORE_NAME),
-          storeLogo: String(storeLogo || ''),
-          updatedAt: Date.now(),
-          updatedBy: currentUser?.uid || ''
-        };
-        await setDoc(docRef, payload, { merge: true });
+        const cleanProd = await sanitizeProductForFirestore(prod);
+        await setDoc(doc(db, 'store_products', String(cleanProd.id)), cleanProd, { merge: true });
+        await waitForPendingWrites(db);
+        updateSyncUi(true, 'Gravado no servidor Firebase! Ja disponivel nos celulares.', '');
       } catch (err) {
-        // Falha silenciosa de rede sem quebrar o app local
+        const help = formatFirestoreErrorHelp(err);
+        updateSyncUi(false, 'ERRO AO GRAVAR NO FIREBASE', help);
+        showToast('Erro ao gravar no Firebase! Abra Tema/Fretes para ver o motivo.');
+      }
+    };
+
+    window.deleteSingleProductFromCloud = async function (productId) {
+      if (!db || !productId || isApplyingRemoteSnapshot) return;
+      try {
+        await deleteDoc(doc(db, 'store_products', String(productId)));
+        await waitForPendingWrites(db);
+        updateSyncUi(true, 'Exclusao gravada no servidor Firebase!', '');
+      } catch (err) {
+        updateSyncUi(false, 'ERRO AO EXCLUIR NO FIREBASE', formatFirestoreErrorHelp(err));
+      }
+    };
+
+    window.syncAllProductsToCloud = async function () {
+      if (!db || isApplyingRemoteSnapshot) return;
+      try {
+        for (const p of products) {
+          const cleanProd = await sanitizeProductForFirestore(p);
+          await setDoc(doc(db, 'store_products', String(cleanProd.id)), cleanProd, { merge: true });
+        }
+        await waitForPendingWrites(db);
+        updateSyncUi(true, 'Todos os produtos gravados no servidor Firebase!', '');
+      } catch (err) {
+        updateSyncUi(false, 'ERRO AO ENVIAR PRODUTOS', formatFirestoreErrorHelp(err));
+        throw err;
+      }
+    };
+
+    async function publishConfigAndSlidesToFirestore() {
+      if (!db || isApplyingRemoteSnapshot) return;
+      try {
+        const configPayload = await buildConfigPayloadForFirestore();
+        const slidesPayload = await buildSlidesPayloadForFirestore();
+        await Promise.all([
+          setDoc(doc(db, 'store', 'config'), configPayload, { merge: true }),
+          setDoc(doc(db, 'store', 'slides'), slidesPayload, { merge: true })
+        ]);
+        await waitForPendingWrites(db);
+        updateSyncUi(true, 'Configuracoes e banners gravados no servidor Firebase!', '');
+      } catch (err) {
+        const help = formatFirestoreErrorHelp(err);
+        updateSyncUi(false, 'ERRO AO GRAVAR CONFIGURACOES', help);
+        showToast('Erro ao salvar no Firebase! Confira as regras no painel.');
       }
     }
 
-    window.syncStoreStateNow = function () {
-      if (!window.firebaseSyncState?.enabled || !currentUser) return;
-      if (publishDebounceTimer) clearTimeout(publishDebounceTimer);
-      publishDebounceTimer = setTimeout(() => {
-        publishStoreStateToFirestore();
-      }, 120);
+    window.forcePushAllDataToFirebase = async function () {
+      if (!db) {
+        showToast('Firebase ainda nao conectou.');
+        return;
+      }
+      try {
+        updateSyncUi(false, 'Enviando catalogo, banners e configuracoes para o servidor...', '');
+        await publishConfigAndSlidesToFirestore();
+        await window.syncAllProductsToCloud();
+        updateSyncUi(true, 'Tudo enviado para o servidor Firebase! Atualize o celular.', '');
+        showToast('Tudo enviado para o servidor Firebase!');
+      } catch (err) {
+        updateSyncUi(false, 'Falha ao enviar para o Firebase', formatFirestoreErrorHelp(err));
+      }
     };
 
-    function applyRemoteStoreSnapshot(data) {
+    window.syncStoreStateNow = function (immediate = false) {
+      if (!db || isApplyingRemoteSnapshot) return;
+      if (publishDebounceTimer) clearTimeout(publishDebounceTimer);
+      if (immediate) {
+        publishConfigAndSlidesToFirestore();
+      } else {
+        publishDebounceTimer = setTimeout(() => {
+          publishConfigAndSlidesToFirestore();
+        }, 80);
+      }
+    };
+
+    window.testFirebaseRoundTrip = async function () {
+      if (!db) {
+        showToast('Firebase ainda nao inicializou.');
+        return;
+      }
+      try {
+        updateSyncUi(false, 'Testando gravacao e leitura no servidor Firebase...', '');
+        const pingRef = doc(db, 'store', 'healthcheck');
+        const token = `ping-${Date.now()}`;
+        await setDoc(pingRef, { token, checkedAt: Date.now() }, { merge: true });
+        await waitForPendingWrites(db);
+        const snap = await getDoc(pingRef);
+        if (snap.exists() && snap.data().token === token) {
+          await window.forcePushAllDataToFirebase();
+          updateSyncUi(true, 'Servidor Firebase OK! Gravacao e leitura confirmadas.', 'O computador e os celulares estao conectados ao mesmo banco de dados.');
+          showToast('Teste OK! Firebase gravando e lendo normalmente.');
+        } else {
+          updateSyncUi(false, 'Leitura incompleta no Firebase', 'O documento foi escrito mas nao retornou o valor esperado.');
+        }
+      } catch (err) {
+        const help = formatFirestoreErrorHelp(err);
+        updateSyncUi(false, 'FALHA NO TESTE DO FIREBASE', help);
+        showToast('Erro no Firebase! Veja o aviso vermelho abaixo.');
+      }
+    };
+
+    function refreshOpenAdminViews() {
+      const adminModal = document.getElementById('admin-panel-modal');
+      if (adminModal && !adminModal.classList.contains('hidden')) {
+        renderAdminCategories();
+        populateAdminCategorySelects();
+        renderFocusedProductEditor();
+        renderAdminProductsList();
+        renderAdminSlidesList();
+        renderAdminShippingRatesList();
+      }
+    }
+
+    function applyRemoteConfigData(data) {
       if (!data || typeof data !== 'object') return;
       isApplyingRemoteSnapshot = true;
-
       try {
         if (Array.isArray(data.categories) && data.categories.length > 0) {
           categories = data.categories;
           safeSetItem(STORAGE_KEYS.categories, JSON.stringify(categories));
-        }
-
-        if (Array.isArray(data.products)) {
-          products = data.products;
-          safeSetItem(STORAGE_KEYS.products, JSON.stringify(products));
-        }
-
-        if (Array.isArray(data.slides) && data.slides.length > 0) {
-          slides = data.slides;
-          safeSetItem(STORAGE_KEYS.slides, JSON.stringify(slides));
         }
 
         if (Array.isArray(data.shippingRates)) {
@@ -4289,62 +4548,168 @@
 
         if (typeof data.storeWhatsapp === 'string' && data.storeWhatsapp.trim()) {
           storeWhatsapp = data.storeWhatsapp.trim();
-          localStorage.setItem(STORAGE_KEYS.storeWhatsapp, storeWhatsapp);
+          safeSetItem(STORAGE_KEYS.storeWhatsapp, storeWhatsapp);
         }
 
         if (typeof data.storePixKey === 'string') {
           storePixKey = data.storePixKey;
-          localStorage.setItem(STORAGE_KEYS.storePixKey, storePixKey);
+          safeSetItem(STORAGE_KEYS.storePixKey, storePixKey);
         }
 
         if (typeof data.storePixHolder === 'string') {
           storePixHolder = data.storePixHolder;
-          localStorage.setItem(STORAGE_KEYS.storePixHolder, storePixHolder);
+          safeSetItem(STORAGE_KEYS.storePixHolder, storePixHolder);
         }
 
         if (typeof data.offerBannerText === 'string' && data.offerBannerText.trim()) {
           offerBannerText = data.offerBannerText.trim();
-          localStorage.setItem(STORAGE_KEYS.offerBanner, offerBannerText);
+          safeSetItem(STORAGE_KEYS.offerBanner, offerBannerText);
         }
 
         if (typeof data.offerBannerColor === 'string' && data.offerBannerColor.trim()) {
           offerBannerColor = data.offerBannerColor.trim();
-          localStorage.setItem(STORAGE_KEYS.offerBannerColor, offerBannerColor);
+          safeSetItem(STORAGE_KEYS.offerBannerColor, offerBannerColor);
         }
 
         if (typeof data.storeName === 'string' && data.storeName.trim()) {
           storeName = data.storeName.trim();
-          localStorage.setItem(STORAGE_KEYS.storeName, storeName);
+          safeSetItem(STORAGE_KEYS.storeName, storeName);
         }
 
         if (typeof data.storeLogo === 'string') {
           storeLogo = data.storeLogo;
-          localStorage.setItem(STORAGE_KEYS.storeLogo, storeLogo);
+          safeSetItem(STORAGE_KEYS.storeLogo, storeLogo);
+        }
+
+        if (typeof data.adminPassword === 'string' && data.adminPassword.trim()) {
+          customAdminPassword = data.adminPassword.trim();
+          safeSetItem(STORAGE_KEYS.adminPassword, customAdminPassword);
         }
 
         if (typeof data.theme === 'string' && (data.theme === 'neon' || data.theme === 'gold')) {
-          applyTheme(data.theme);
+          applyTheme(data.theme, false);
         }
 
         applyStoreIdentity();
         applyOfferBanner();
         renderCategoryControls();
         renderProducts();
-        renderHeroCarousel();
-        startHeroAutoplay();
-
-        const adminModal = document.getElementById('admin-panel-modal');
-        if (adminModal && !adminModal.classList.contains('hidden')) {
-          renderAdminCategories();
-          populateAdminCategorySelects();
-          renderFocusedProductEditor();
-          renderAdminProductsList();
-          renderAdminSlidesList();
-          renderAdminShippingRatesList();
-        }
+        refreshOpenAdminViews();
       } finally {
         isApplyingRemoteSnapshot = false;
       }
+    }
+
+    function applyRemoteSlidesData(data) {
+      if (!data || !Array.isArray(data.slides) || data.slides.length === 0) return;
+      isApplyingRemoteSnapshot = true;
+      try {
+        slides = data.slides;
+        safeSetItem(STORAGE_KEYS.slides, JSON.stringify(slides));
+        renderHeroCarousel();
+        startHeroAutoplay();
+        refreshOpenAdminViews();
+      } finally {
+        isApplyingRemoteSnapshot = false;
+      }
+    }
+
+    function applyRemoteProductsCollection(querySnap) {
+      if (!querySnap) return;
+      const list = [];
+      querySnap.forEach((docItem) => {
+        const item = docItem.data();
+        if (item && item.name) {
+          list.push({ ...item, id: item.id || docItem.id });
+        }
+      });
+
+      if (list.length > 0 || hasReceivedRemoteProductsSnapshot) {
+        hasReceivedRemoteProductsSnapshot = true;
+        list.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+        isApplyingRemoteSnapshot = true;
+        try {
+          products = list;
+          safeSetItem(STORAGE_KEYS.products, JSON.stringify(products));
+          renderProducts();
+          refreshOpenAdminViews();
+        } finally {
+          isApplyingRemoteSnapshot = false;
+        }
+      }
+    }
+
+    async function loadInitialRemoteSnapshot() {
+      if (!db) return;
+      try {
+        const [cfgSnap, slidesSnap, prodsSnap] = await Promise.all([
+          getDoc(doc(db, 'store', 'config')),
+          getDoc(doc(db, 'store', 'slides')),
+          getDocs(collection(db, 'store_products'))
+        ]);
+
+        if (cfgSnap.exists()) {
+          applyRemoteConfigData(cfgSnap.data());
+        }
+
+        if (slidesSnap.exists()) {
+          applyRemoteSlidesData(slidesSnap.data());
+        }
+
+        if (!prodsSnap.empty) {
+          hasReceivedRemoteProductsSnapshot = true;
+          applyRemoteProductsCollection(prodsSnap);
+        }
+        updateSyncUi(true, 'Conectado em tempo real (Firestore)', '');
+      } catch (err) {
+        updateSyncUi(false, 'Erro ao ler dados do Firebase', formatFirestoreErrorHelp(err));
+      }
+    }
+
+    function attachFirestoreListeners() {
+      if (!db) return;
+
+      if (typeof unsubConfigDoc === 'function') unsubConfigDoc();
+      unsubConfigDoc = onSnapshot(
+        doc(db, 'store', 'config'),
+        { includeMetadataChanges: false },
+        (snap) => {
+          updateSyncUi(true, 'Conectado em tempo real (Firestore)', '');
+          if (snap.exists()) {
+            applyRemoteConfigData(snap.data());
+          }
+        },
+        (err) => {
+          updateSyncUi(false, 'Erro de permissao ou leitura no Firestore', formatFirestoreErrorHelp(err));
+        }
+      );
+
+      if (typeof unsubSlidesDoc === 'function') unsubSlidesDoc();
+      unsubSlidesDoc = onSnapshot(
+        doc(db, 'store', 'slides'),
+        { includeMetadataChanges: false },
+        (snap) => {
+          if (snap.exists()) {
+            applyRemoteSlidesData(snap.data());
+          }
+        },
+        (err) => {
+          updateSyncUi(false, 'Erro ao ler slides no Firestore', formatFirestoreErrorHelp(err));
+        }
+      );
+
+      if (typeof unsubProductsCol === 'function') unsubProductsCol();
+      unsubProductsCol = onSnapshot(
+        collection(db, 'store_products'),
+        { includeMetadataChanges: false },
+        (querySnap) => {
+          updateSyncUi(true, 'Conectado em tempo real (Firestore)', '');
+          applyRemoteProductsCollection(querySnap);
+        },
+        (err) => {
+          updateSyncUi(false, 'Erro ao sincronizar produtos no Firestore', formatFirestoreErrorHelp(err));
+        }
+      );
     }
 
     async function initFirebaseRealtimeSync() {
@@ -4354,53 +4719,42 @@
       }
 
       try {
-        const app = initializeApp(config);
+        const isExisting = getApps().length > 0;
+        const app = isExisting ? getApp() : initializeApp(config);
         try {
           getAnalytics(app);
         } catch (analyticsErr) {
-          // Analytics pode ser ignorado em ambientes sem suporte a cookies/measurement
+          // Analytics opcional
         }
         auth = getAuth(app);
-        db = getFirestore(app);
-
-        if (initialAuthToken) {
-          await signInWithCustomToken(auth, initialAuthToken);
-        } else {
-          await signInAnonymously(auth);
+        try {
+          db = initializeFirestore(app, { experimentalForceLongPolling: true });
+        } catch (fsInitErr) {
+          db = getFirestore(app);
         }
 
-        currentUser = auth.currentUser;
-        if (!currentUser) return;
-
-        window.firebaseSyncState.enabled = true;
-        window.firebaseSyncState.userId = currentUser.uid;
-        renderAdminStoreIdBox();
-
-        const docRef = getPublicStoreDocRef();
-        if (!docRef) return;
-
-        onSnapshot(
-          docRef,
-          (snapshot) => {
-            if (snapshot.exists()) {
-              applyRemoteStoreSnapshot(snapshot.data());
-            } else {
-              publishStoreStateToFirestore();
-            }
-          },
-          () => {
-            // Erro de leitura tratado sem interromper a loja
+        try {
+          if (initialAuthToken) {
+            await signInWithCustomToken(auth, initialAuthToken);
+          } else {
+            await signInAnonymously(auth);
           }
-        );
+          currentUser = auth.currentUser;
+          window.firebaseSyncState.userId = currentUser?.uid || '';
+        } catch (authErr) {
+          currentUser = null;
+          window.firebaseSyncState.userId = 'Acesso publico (sem login anonimo)';
+        }
+
+        await loadInitialRemoteSnapshot();
+        attachFirestoreListeners();
       } catch (err) {
-        // Caso nao haja configuracao ativa do Firebase, mantem funcionamento local normal
+        updateSyncUi(false, 'Erro ao iniciar Firebase', formatFirestoreErrorHelp(err));
       }
     }
 
     window.initFirebaseRealtimeSync = initFirebaseRealtimeSync;
-    if (document.readyState !== 'loading') {
-      initFirebaseRealtimeSync();
-    }
+    initFirebaseRealtimeSync();
   </script>
 </body>
 </html>
